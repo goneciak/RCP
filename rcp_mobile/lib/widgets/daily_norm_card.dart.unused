@@ -1,0 +1,227 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
+import '../providers/attendance_provider.dart';
+import '../models/daily_norm.dart';
+
+class DailyNormCard extends StatefulWidget {
+  final String employeeId;
+  final DateTime date;
+
+  const DailyNormCard({
+    Key? key,
+    required this.employeeId,
+    required this.date,
+  }) : super(key: key);
+
+  @override
+  State<DailyNormCard> createState() => _DailyNormCardState();
+}
+
+class _DailyNormCardState extends State<DailyNormCard> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadDailyNorm();
+    });
+  }
+
+  Future<void> _loadDailyNorm() async {
+    final provider = Provider.of<AttendanceProvider>(context, listen: false);
+    await provider.getDailyNorm(
+      widget.employeeId,
+      DateFormat('yyyy-MM-dd').format(widget.date),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<AttendanceProvider>(
+      builder: (context, provider, child) {
+        if (provider.isLoading) {
+          return const Card(
+            child: Padding(
+              padding: EdgeInsets.all(20),
+              child: Center(
+                child: CircularProgressIndicator(),
+              ),
+            ),
+          );
+        }
+
+        final dailyNorm = provider.dailyNorm;
+        if (dailyNorm == null) {
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  Icon(Icons.info_outline, size: 48, color: Colors.grey[400]),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Brak danych o normie dziennej',
+                    style: TextStyle(color: Colors.grey[600]),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        final progress = dailyNorm.progress;
+        final isComplete = dailyNorm.isComplete;
+        final isMissing = dailyNorm.isMissing;
+
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Norma dzienna',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    Icon(
+                      isComplete
+                          ? Icons.check_circle
+                          : isMissing
+                              ? Icons.warning
+                              : Icons.schedule,
+                      color: isComplete
+                          ? Colors.green
+                          : isMissing
+                              ? Colors.red
+                              : Colors.orange,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  DateFormat('EEEE, d MMMM yyyy', 'pl_PL').format(widget.date),
+                  style: TextStyle(color: Colors.grey[600]),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildStatColumn(
+                      'Przepracowane',
+                      dailyNorm.workedTime,
+                      Colors.blue,
+                    ),
+                    _buildStatColumn(
+                      'Wymagane',
+                      dailyNorm.requiredTime,
+                      Colors.orange,
+                    ),
+                    _buildStatColumn(
+                      isMissing ? 'Brakuje' : 'Nadgodziny',
+                      isMissing
+                          ? dailyNorm.missingTime!
+                          : dailyNorm.overtimeFormatted,
+                      isMissing ? Colors.red : Colors.green,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: progress / 100,
+                    minHeight: 12,
+                    backgroundColor: Colors.grey[300],
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      isComplete
+                          ? Colors.green
+                          : isMissing
+                              ? Colors.red
+                              : Colors.orange,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${progress.toStringAsFixed(1)}% normy',
+                  style: TextStyle(
+                    color: Colors.grey[600],
+                    fontSize: 12,
+                  ),
+                ),
+                if (dailyNorm.projectedEndTime != null) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.blue[50],
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.blue[200]!),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.schedule, color: Colors.blue),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Projektowany czas wyjścia',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              Text(
+                                dailyNorm.projectedEndTime!,
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.blue,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStatColumn(String label, String value, Color color) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.grey[600],
+            fontSize: 12,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+}

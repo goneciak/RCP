@@ -1,0 +1,232 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
+import '../providers/attendance_provider.dart';
+import '../models/monthly_norm.dart';
+
+class MonthlyNormCalendar extends StatefulWidget {
+  final String employeeId;
+  final int year;
+  final int month;
+
+  const MonthlyNormCalendar({
+    Key? key,
+    required this.employeeId,
+    required this.year,
+    required this.month,
+  }) : super(key: key);
+
+  @override
+  State<MonthlyNormCalendar> createState() => _MonthlyNormCalendarState();
+}
+
+class _MonthlyNormCalendarState extends State<MonthlyNormCalendar> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadMonthlyNorm();
+    });
+  }
+
+  Future<void> _loadMonthlyNorm() async {
+    final provider = Provider.of<AttendanceProvider>(context, listen: false);
+    await provider.getMonthlyNorm(
+      widget.employeeId,
+      widget.year,
+      widget.month,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<AttendanceProvider>(
+      builder: (context, provider, child) {
+        if (provider.isLoading) {
+          return const Card(
+            child: Padding(
+              padding: EdgeInsets.all(40),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          );
+        }
+
+        final monthlyNorm = provider.monthlyNorm;
+        if (monthlyNorm == null) {
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  Icon(Icons.calendar_today, size: 48, color: Colors.grey[400]),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Brak danych o normie miesięcznej',
+                    style: TextStyle(color: Colors.grey[600]),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Norma miesięczna - ${DateFormat('LLLL yyyy', 'pl_PL').format(DateTime(widget.year, widget.month))}',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                const SizedBox(height: 20),
+                // Summary stats
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[100],
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildSummaryStat(
+                        'Łącznie',
+                        monthlyNorm.totalRequiredFormatted,
+                        Colors.blue,
+                      ),
+                      _buildSummaryStat(
+                        'Dni robocze',
+                        monthlyNorm.workingDays.toString(),
+                        Colors.orange,
+                      ),
+                      if (monthlyNorm.adjustmentDays > 0)
+                        _buildSummaryStat(
+                          'Korekty',
+                          monthlyNorm.adjustmentDays.toString(),
+                          Colors.purple,
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                // Day by day breakdown
+                Text(
+                  'Rozbicie dzienne',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                ...monthlyNorm.days.map((day) => _buildDayRow(day)),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSummaryStat(String label, String value, Color color) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: color,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.grey[700],
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDayRow(DayNorm day) {
+    final isWorkday = day.requiredHours > 0;
+    final hasAdjustment = day.adjustment != null;
+
+    IconData icon;
+    Color iconColor;
+
+    if (day.isHoliday) {
+      icon = Icons.celebration;
+      iconColor = Colors.red;
+    } else if (hasAdjustment) {
+      icon = Icons.edit_calendar;
+      iconColor = Colors.purple;
+    } else if (isWorkday) {
+      icon = Icons.work;
+      iconColor = Colors.blue;
+    } else {
+      icon = Icons.weekend;
+      iconColor = Colors.grey;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: isWorkday ? Colors.white : Colors.grey[50],
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: hasAdjustment
+                ? Colors.purple[200]!
+                : (isWorkday ? Colors.grey[300]! : Colors.grey[200]!),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: iconColor),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 2,
+              child: Text(
+                day.formattedDate,
+                style: TextStyle(
+                  fontWeight: isWorkday ? FontWeight.w500 : FontWeight.normal,
+                  color: isWorkday ? Colors.black87 : Colors.grey[600],
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 1,
+              child: Text(
+                '${day.requiredHours.toStringAsFixed(1)}h',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isWorkday ? Colors.blue : Colors.grey[500],
+                ),
+              ),
+            ),
+            if (hasAdjustment)
+              Expanded(
+                flex: 2,
+                child: Text(
+                  day.adjustment!,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Colors.purple,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
